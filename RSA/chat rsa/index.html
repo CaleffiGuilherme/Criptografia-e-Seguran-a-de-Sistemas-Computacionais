@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RSA Chat Lab</title>
+    <style>
+        :root {
+            --bg: #f8f9fa;
+            --card-bg: #ffffff;
+            --text: #212529;
+            --border: #dee2e6;
+            --primary: #007bff;
+            --alice: #28a745;
+            --grimm: #dc3545;
+            --server: #6c757d;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        header h1 {
+            font-size: 24px;
+            margin-bottom: 5px;
+            font-weight: 600;
+        }
+
+        header p {
+            color: #6c757d;
+            font-size: 14px;
+        }
+
+        .layout {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            max-width: 900px;
+            width: 100%;
+        }
+
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+
+        .card h2 {
+            font-size: 18px;
+            margin: 0 0 15px 0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .alice h2 { color: var(--alice); }
+        .grimm h2 { color: var(--grimm); }
+
+        .keys {
+            font-size: 12px;
+            background: #f1f3f5;
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 15px;
+            font-family: monospace;
+        }
+
+        .chat-box {
+            height: 150px;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            margin-bottom: 15px;
+            padding: 10px;
+            overflow-y: auto;
+            background: #fff;
+            font-size: 13px;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 8px;
+        }
+
+        input {
+            flex: 1;
+            padding: 8px;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            outline: none;
+        }
+
+        button {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: opacity 0.2s;
+        }
+
+        button:hover { opacity: 0.9; }
+
+        .btn-alice { background: var(--alice); color: white; }
+        .btn-grimm { background: var(--grimm); color: white; }
+
+        .server-monitor {
+            grid-column: span 2;
+            margin-top: 10px;
+        }
+
+        .monitor-grid {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 20px;
+        }
+
+        .intercept {
+            background: #fff9db;
+            border: 1px solid #ffe066;
+            padding: 15px;
+            border-radius: 4px;
+            text-align: center;
+        }
+
+        .intercept span {
+            display: block;
+            font-size: 24px;
+            font-weight: bold;
+            font-family: monospace;
+            color: #e67700;
+            margin-top: 5px;
+        }
+
+        .log {
+            font-family: monospace;
+            font-size: 11px;
+            background: #212529;
+            color: #adb5bd;
+            padding: 10px;
+            border-radius: 4px;
+            height: 100px;
+            overflow-y: auto;
+        }
+
+        .log div { margin-bottom: 2px; }
+        .log .highlight { color: #fff; }
+        .log .error { color: #ff8787; }
+
+        .error-hint {
+            color: var(--grimm);
+            font-size: 11px;
+            margin-top: 5px;
+            display: none;
+        }
+
+        footer {
+            margin-top: 40px;
+            font-size: 12px;
+            color: #adb5bd;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>RSA Chat Lab</h1>
+    <p>Simulação simplificada de criptografia de ponta a ponta</p>
+</header>
+
+<div class="layout">
+    <!-- ALICE -->
+    <div class="card alice">
+        <h2>Alice</h2>
+        <div class="keys">
+            Pública: (n: 143, e: 7)<br>
+            Privada: (d: 103)
+        </div>
+        <div class="chat-box" id="alice-chat"></div>
+        <div class="input-group">
+            <input type="text" id="alice-input" placeholder="Mensagem">
+            <button class="btn-alice" onclick="aliceEnviar()">Enviar</button>
+        </div>
+        <div id="alice-error" class="error-hint">Valor excede o limite n</div>
+    </div>
+
+    <!-- GRIMM -->
+    <div class="card grimm">
+        <h2>Grimm</h2>
+        <div class="keys">
+            Pública: (n: 323, e: 11)<br>
+            Privada: (d: 131)
+        </div>
+        <div class="chat-box" id="grimm-chat"></div>
+        <div class="input-group">
+            <input type="text" id="grimm-input" placeholder="Mensagem ou número">
+            <button class="btn-grimm" onclick="grimmEnviar()">Enviar</button>
+        </div>
+        <div id="grimm-error" class="error-hint">Valor excede o limite n</div>
+    </div>
+
+    <!-- MONITOR DO SERVIDOR -->
+    <div class="card server-monitor">
+        <div class="monitor-grid">
+            <div class="intercept">
+                <small style="color: #868e96">DADO EM TRÂNSITO (CRIPTOGRAFADO)</small>
+                <span id="server-cipher" style="font-size: 16px; display: block; overflow-wrap: break-word;">-</span>
+            </div>
+            <div class="log" id="server-log">
+                <div>> Sistema pronto.</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<footer>
+    C = M<sup>e</sup> mod n | M = C<sup>d</sup> mod n
+</footer>
+
+<script>
+    // Chaves estáticas
+    const aliceKeys = { n: 143, e: 7, d: 103 };
+    const grimmKeys = { n: 323, e: 11, d: 131 };
+
+    async function registerUser(username, publicKey) {
+        await fetch('/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, public_key: publicKey })
+        });
+    }
+
+    async function cifrar(M, chavePublica) {
+        const r = await fetch('/encrypt', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ m: M, n: chavePublica.n, e: chavePublica.e })
+        });
+        const d = await r.json();
+        return d.c;
+    }
+
+    async function decifrar(C, chavePrivada) {
+        const r = await fetch('/decrypt', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ c: C, n: chavePrivada.n, d: chavePrivada.d })
+        });
+        const d = await r.json();
+        return d.m;
+    }
+
+    function addLog(msg, type = '') {
+        const log = document.getElementById('server-log');
+        const div = document.createElement('div');
+        if (type) div.className = type;
+        div.textContent = `> ${msg}`;
+        log.appendChild(div);
+        log.scrollTop = log.scrollHeight;
+    }
+
+    function addMsg(chatId, msg, from) {
+        const chat = document.getElementById(chatId);
+        const div = document.createElement('div');
+        div.style.padding = '4px 0';
+        div.innerHTML = `<strong>${from}:</strong> ${msg}`;
+        chat.appendChild(div);
+        chat.scrollTop = chat.scrollHeight;
+    }
+
+    async function fetchPublicKeys() {
+        const r = await fetch('/users');
+        return await r.json();
+    }
+
+    async function enviarMensagem(from, to, inputId, errorId, myKeys) {
+        const input = document.getElementById(inputId);
+        const val = input.value.trim();
+        if (!val) return;
+
+        const users = await fetchPublicKeys();
+        if (!users[to]) {
+            addLog(`Erro: ${to} não registrado`, 'error');
+            return;
+        }
+        const destKey = users[to].public_key;
+
+        const isNum = /^\d+$/.test(val);
+        if (isNum && parseInt(val) >= destKey.n) {
+            showError(errorId, `Número >= n(${destKey.n})`);
+            return;
+        }
+        if (!isNum) {
+            for (let char of val) {
+                if (char.charCodeAt(0) >= destKey.n) {
+                    showError(errorId, `Char '${char}' >= n(${destKey.n})`);
+                    return;
+                }
+            }
+        }
+        hideError(errorId);
+
+        try {
+            // Cifra com a chave do destinatário
+            const C = await cifrar(val, destKey);
+            const displayC = Array.isArray(C) ? `[${C.join(',')}]` : C;
+            document.getElementById('server-cipher').textContent = displayC;
+            addLog(`${from} envia para ${to} via WebHook: ${displayC}`, 'highlight');
+            
+            await fetch(`/webhook/${to}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ from: from, content: C })
+            });
+
+            input.value = '';
+        } catch (e) { 
+            addLog('Erro no WebHook', 'error'); 
+        }
+    }
+
+    function aliceEnviar() { enviarMensagem('Alice', 'Grimm', 'alice-input', 'alice-error', aliceKeys); }
+    function grimmEnviar() { enviarMensagem('Grimm', 'Alice', 'grimm-input', 'grimm-error', grimmKeys); }
+
+    async function pollMessages(username, chatId, myKeys) {
+        try {
+            const r = await fetch(`/messages/${username}`);
+            const msgs = await r.json();
+            for (const msg of msgs) {
+                addLog(`WebHook: ${username} recebeu de ${msg.from}`);
+                // Decifra com a própria chave privada
+                const M_dec = await decifrar(msg.content, myKeys);
+                addMsg(chatId, M_dec, msg.from);
+                addLog(`${username} decifrou: ${M_dec}`);
+            }
+        } catch (e) {}
+    }
+
+    function showError(id, msg) {
+        const el = document.getElementById(id);
+        el.textContent = msg;
+        el.style.display = 'block';
+    }
+
+    function hideError(id) {
+        const el = document.getElementById(id);
+        if (el) el.style.display = 'none';
+    }
+
+    window.addEventListener('load', async () => {
+        // Registro inicial
+        await registerUser('Alice', { n: aliceKeys.n, e: aliceKeys.e });
+        await registerUser('Grimm', { n: grimmKeys.n, e: grimmKeys.e });
+        addLog("Usuários registrados.");
+
+        // Polling a cada 2 segundos
+        setInterval(() => pollMessages('Alice', 'alice-chat', aliceKeys), 2000);
+        setInterval(() => pollMessages('Grimm', 'grimm-chat', grimmKeys), 2000);
+    });
+
+    document.getElementById('alice-input').addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') aliceEnviar();
+    });
+    document.getElementById('grimm-input').addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') grimmEnviar();
+    });
+</script>
+
+</body>
+</html>
